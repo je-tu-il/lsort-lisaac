@@ -1,0 +1,60 @@
+Header
+  - name := Sort_reducer
+/*
+  Active object that coordinates the 2 phases of parallel Radix Sort (-cop).
+*/
+  - include := `
+#include <stdio.h>
+#include <stdint.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+`;
+
+Inherit
+  - parent_clone:Clone := Clone
+
+Private
+
+  + remaining:Int
+  + n_size:Int
+  + t_start:Real64
+  + arr_ptr:Pointer
+
+Public
+
+  - new:Self <- clone
+
+  - init (workers, n:Int) arr a:Pointer start ts:Real64 <-
+  ( remaining := workers
+    n_size := n
+    arr_ptr := a
+    t_start := ts
+  )
+
+  - done <-
+  ( + ts:Real64
+    + n:Int
+    + ap:Pointer
+    remaining := remaining - 1
+    if (remaining = 0) then {
+      ts := t_start
+      n := n_size
+      ap := arr_ptr
+      `
+      LARGE_INTEGER freq, now;
+      QueryPerformanceFrequency(&freq);
+      QueryPerformanceCounter(&now);
+      double t_end = (double)now.QuadPart / (double)freq.QuadPart;
+      double dt = t_end - @ts;
+      uint32_t *a = (uint32_t*)@ap;
+      int sorted = 1;
+      for (int i = 1; i < @n; i++) {
+        if (a[i-1] > a[i]) { sorted = 0; break; }
+      }
+      printf("lsort (%d uint32, 8 COP workers + Radix Sort): %.2f ms (%.1f M items/s) | verified=%s\n",
+             (int)@n, dt * 1000.0, ((double)@n / dt) / 1e6, sorted ? "OK" : "FAIL");
+      `
+    }
+  )

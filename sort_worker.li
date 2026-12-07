@@ -1,0 +1,66 @@
+Header
+  - name := Sort_worker
+/*
+  Active object worker for parallel O(N) Radix Sort (-cop).
+  Sorts an independent MSB bucket using 3-pass 10-bit/10-bit/9-bit LSD Radix Sort.
+*/
+  - include := `
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void lsort_radix_bucket(uint32_t *src, uint32_t *tmp, int count) {
+  if (count <= 1) return;
+  uint32_t c0[1024], c1[1024], c2[512];
+  memset(c0, 0, sizeof(c0));
+  memset(c1, 0, sizeof(c1));
+  memset(c2, 0, sizeof(c2));
+
+  // Single pass to build all 3 histograms
+  for (int i = 0; i < count; i++) {
+    uint32_t v = src[i];
+    c0[v & 1023]++;
+    c1[(v >> 10) & 1023]++;
+    c2[(v >> 20) & 511]++;
+  }
+
+  // Prefix sums
+  uint32_t s0 = 0, s1 = 0, s2 = 0;
+  for (int i = 0; i < 1024; i++) {
+    uint32_t t0 = c0[i]; c0[i] = s0; s0 += t0;
+    uint32_t t1 = c1[i]; c1[i] = s1; s1 += t1;
+  }
+  for (int i = 0; i < 512; i++) {
+    uint32_t t2 = c2[i]; c2[i] = s2; s2 += t2;
+  }
+
+  // Pass 0: bits 0..9 (src -> tmp)
+  for (int i = 0; i < count; i++) {
+    uint32_t v = src[i];
+    tmp[c0[v & 1023]++] = v;
+  }
+  // Pass 1: bits 10..19 (tmp -> src)
+  for (int i = 0; i < count; i++) {
+    uint32_t v = tmp[i];
+    src[c1[(v >> 10) & 1023]++] = v;
+  }
+  // Pass 2: bits 20..28 (src -> tmp), then copy back to src
+  for (int i = 0; i < count; i++) {
+    uint32_t v = src[i];
+    tmp[c2[(v >> 20) & 511]++] = v;
+  }
+  memcpy(src, tmp, (size_t)count * sizeof(uint32_t));
+}
+`;
+
+Inherit
+  - parent_clone:Clone := Clone
+
+Public
+
+  - new:Self <- clone
+
+  - sort_bucket (offset, count:Int) dst d_ptr:Pointer tmp t_ptr:Pointer reply red:Sort_reducer <-
+  ( `lsort_radix_bucket((uint32_t*)@d_ptr + @offset, (uint32_t*)@t_ptr + @offset, (int)@count)`
+    red.done
+  )

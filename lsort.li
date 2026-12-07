@@ -1,0 +1,77 @@
+Header
+  + name := Lsort
+/*
+  lsort - Hyper-fast parallel O(N) Radix Sort in LisaacOmega (-cop).
+  Usage: lsort [N]  (default N=10000000)
+*/
+  - include := `
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+`;
+
+Insert
+  - parent_system_io:System_io := System_io
+
+Public
+
+  - main <-
+  ( + n, workers, off, cnt:Int
+    + dst_ptr, tmp_ptr:Pointer
+    + t_start:Real64
+    + red:Sort_reducer
+    + w:Sort_worker
+    + ws:Array Sort_worker
+    n := 10_000_000
+    if (Command_args.upper >= 1) then {
+      n := Command_args.at 1.to_int
+    }
+    workers := 8
+    ws := Array Sort_worker.create_with_capacity workers
+    from 0 to (workers - 1) do { k:Int
+      ws.add_last (Sort_worker.new)
+    }
+    `
+    uint32_t *src = (uint32_t*)malloc((size_t)@n * sizeof(uint32_t));
+    uint32_t *dst = (uint32_t*)malloc((size_t)@n * sizeof(uint32_t));
+    uint32_t *tmp = (uint32_t*)malloc((size_t)@n * sizeof(uint32_t));
+    uint64_t rng = 0x123456789ABCDEF0ULL;
+    for (int i = 0; i < @n; i++) {
+      rng ^= rng >> 12; rng ^= rng << 25; rng ^= rng >> 27;
+      src[i] = (uint32_t)((rng * 0x2545F4914F6CDD1DULL) >> 32);
+    }
+
+    LARGE_INTEGER freq, now;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    double ts = (double)now.QuadPart / (double)freq.QuadPart;
+
+    // Partition into 8 MSB buckets (top 3 bits: 29..31)
+    int counts[8] = {0};
+    for (int i = 0; i < @n; i++) counts[src[i] >> 29]++;
+    int offsets[8];
+    int pos_acc = 0;
+    for (int b = 0; b < 8; b++) { offsets[b] = pos_acc; pos_acc += counts[b]; }
+    int cur[8];
+    memcpy(cur, offsets, sizeof(cur));
+    for (int i = 0; i < @n; i++) {
+      uint32_t v = src[i];
+      dst[cur[v >> 29]++] = v;
+    }
+    `
+    dst_ptr := `(void*)dst`:(Pointer)
+    tmp_ptr := `(void*)tmp`:(Pointer)
+    t_start := `ts`:(Real64)
+    red := Sort_reducer.new
+    red.init (workers, n) arr dst_ptr start t_start
+    from 0 to (workers - 1) do { k:Int
+      off := `offsets[@k]`:(Int)
+      cnt := `counts[@k]`:(Int)
+      w := ws.at k
+      w.sort_bucket (off, cnt) dst dst_ptr tmp tmp_ptr reply red
+    }
+  )
