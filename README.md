@@ -22,7 +22,7 @@ Python sorted() (Timsort C)    ▏                                       1.3 M/s
 | **NumPy `np.sort()`** *(C quicksort/radix)* | 99.72 ms | 100.3 M/s | 2.1x |
 | **`lsort` (LisaacΩ `-cop`, 8 workers)** | **64.58 ms** | **154.9 M/s** | **3.3x faster** |
 
-*(Automatically verifies `a[i-1] <= a[i]` after sorting: `verified=OK`.)*
+*(Automatically verifies `a[i-1] <= a[i]` after sorting: `verified=OK`. Note: `lsort` uses a parallel 8-worker O(N) Radix Sort, whereas `Rust slice::sort_unstable` and `Python sorted()` are single-threaded O(N log N) comparison sorts.)*
 
 ---
 
