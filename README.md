@@ -1,5 +1,9 @@
 # lsort — Hyper-fast Parallel O(N) Radix Sort in LisaacΩ
 
+> [!IMPORTANT]
+> **Fair comparison with Rust (2026-12-12).** The earlier figures here (3.3x faster than Rust (on the hub; Rust used single-threaded `sort_unstable`)) did not use the same algorithm and tuning on both sides. A Rust port with the same kernel, threads and SIMD gives: Lisaac 221 ms vs Rust 237 ms (median of 10 interleaved runs), i.e. **a tie (within ±10 %)**. Note that the hot path of this project is C written inline in the Lisaac file.
+> Details: https://github.com/je-tu-il/lisaac-vs-rust-honest-benchmark
+
 **lsort** sorts **10,000,000 32-bit integers** in **57.05 ms** using **LisaacΩ**'s **COP (`-cop`)** actor model (8 active workers, zero manual locks) and an O(N) 3-pass 10-bit/10-bit/9-bit Radix Sort.
 
 ---
